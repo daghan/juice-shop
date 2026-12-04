@@ -212,6 +212,28 @@ void describe('/rest/user/data-export', () => {
     assert.ok(parsedData.memories[0].imageUrl.includes('assets/public/images/uploads/valid-image'))
   })
 
+  void it('Export data ignores UserId from request body and only includes own memories', async () => {
+    const jim = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
+    const file = path.resolve(__dirname, '../files/validProfileImage.jpg')
+    await request(app)
+      .post('/rest/memories')
+      .set('Authorization', 'Bearer ' + jim.token)
+      .attach('image', file, 'Jim Private Memory')
+      .field('caption', 'Jim Private Memory')
+    const jimMemory = await MemoryModel.findOne({ where: { caption: 'Jim Private Memory' } })
+    assert.ok(jimMemory)
+
+    const { token } = await login(app, { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' })
+    const res = await request(app)
+      .post('/rest/user/data-export')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ format: '1', UserId: jimMemory.UserId })
+
+    assert.equal(res.status, 200)
+    const parsedData = JSON.parse(res.body.userData)
+    assert.ok(!parsedData.memories.some((memory: { caption: string }) => memory.caption === 'Jim Private Memory'))
+  })
+
   void it('Export data including orders with use of CAPTCHA', async () => {
     const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: 'K1f.....................' })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
